@@ -48,8 +48,8 @@ jobs:
       - name: Upload package
         uses: actions/upload-artifact@v7
         with:
-          name: nupkg
           path: ILRepack.Lib.MSBuild.Task/bin/Release/*.nupkg
+          archive: false # Uploads the package unzipped, so the artifact shows its file name and version.
           if-no-files-found: error
 
   publish:
@@ -62,8 +62,6 @@ jobs:
       id-token: write # Lets NuGet/login exchange the GitHub OIDC token for a short-lived nuget.org API key.
     steps:
       - uses: actions/download-artifact@v8
-        with:
-          name: nupkg
 
       - name: Verify package version matches tag
         run: |

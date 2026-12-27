@@ -12,6 +12,7 @@
         <Copyright>RBSoft</Copyright>
         <PackageLicenseExpression>MIT</PackageLicenseExpression>
         <PackageProjectUrl>https://github.com/ravibpatel/ILRepack.Lib.MSBuild.Task</PackageProjectUrl>
+        <PublishRepositoryUrl>true</PublishRepositoryUrl>
         <PackageReadmeFile>README.md</PackageReadmeFile>
         <PackageReleaseNotes>https://github.com/ravibpatel/ILRepack.Lib.MSBuild.Task/releases</PackageReleaseNotes>
         <PackageTags>ILRepack;MSBuild;ILMerge alternative;merge assemblies</PackageTags>
