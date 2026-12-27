@@ -1,0 +1,13 @@
+version: 2
+updates:
+  - package-ecosystem: nuget
+    directory: /ILRepack.Lib.MSBuild.Task
+    schedule:
+      interval: daily
+    groups:
+      ilrepack:
+        patterns: [ 'ILRepack*' ]
+    ignore:
+      # Skip routine updates of this package, but still get its security updates.
+      - dependency-name: Microsoft.Build.Utilities.Core
+        update-types: [ 'version-update:semver-major', 'version-update:semver-minor', 'version-update:semver-patch' ]

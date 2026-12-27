@@ -2,30 +2,51 @@
 
     <PropertyGroup>
         <TargetFramework>net472</TargetFramework>
-        <Version>2.0.48</Version>
+        <!-- Dependabot updates this property, which also sets the package version. For our own patch release,
+             use $(ILRepackVersion).1 below and remove the suffix at the next ILRepack update. -->
+        <ILRepackVersion>2.0.49</ILRepackVersion>
+        <Version>$(ILRepackVersion)</Version>
     </PropertyGroup>
 
-    <!-- The key is not in source control. CI restores it from the SNK_BASE64 secret; without it the assembly is built unsigned. -->
+    <PropertyGroup>
+        <Title>ILRepack.Lib.MSBuild.Task</Title>
+        <Authors>RBSoft</Authors>
+        <Description>MSBuild task for ILRepack which is an open-source alternative to ILMerge. This library uses ILRepack.Lib so it is easier to upgrade.</Description>
+        <Copyright>RBSoft</Copyright>
+        <PackageLicenseExpression>MIT</PackageLicenseExpression>
+        <PackageProjectUrl>https://github.com/ravibpatel/ILRepack.Lib.MSBuild.Task</PackageProjectUrl>
+        <PublishRepositoryUrl>true</PublishRepositoryUrl>
+        <PackageReadmeFile>README.md</PackageReadmeFile>
+        <PackageReleaseNotes>https://github.com/ravibpatel/ILRepack.Lib.MSBuild.Task/releases</PackageReleaseNotes>
+        <PackageTags>ILRepack;MSBuild;ILMerge alternative;merge assemblies</PackageTags>
+        <DevelopmentDependency>true</DevelopmentDependency>
+        <!-- The merged assembly is packed into the build folder below, so the package needs no lib folder or dependencies. -->
+        <IncludeBuildOutput>false</IncludeBuildOutput>
+        <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+    </PropertyGroup>
+
+    <!-- The key is not in source control. CI restores it only for v* tags, and builds without it are unsigned. -->
     <PropertyGroup Condition="Exists('$(MSBuildThisFileDirectory)ILRepack.Lib.MSBuild.Task.snk')">
         <SignAssembly>true</SignAssembly>
         <AssemblyOriginatorKeyFile>$(MSBuildThisFileDirectory)ILRepack.Lib.MSBuild.Task.snk</AssemblyOriginatorKeyFile>
     </PropertyGroup>
 
     <ItemGroup>
-        <PackageReference Include="ILRepack" Version="2.0.48" GeneratePathProperty="true">
+        <PackageReference Include="ILRepack" Version="$(ILRepackVersion)" GeneratePathProperty="true">
             <PrivateAssets>all</PrivateAssets>
             <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
         </PackageReference>
-        <PackageReference Include="ILRepack.Lib" Version="2.0.48"/>
+        <PackageReference Include="ILRepack.Lib" Version="$(ILRepackVersion)"/>
         <PackageReference Include="Microsoft.Build.Utilities.Core" Version="17.11.48"/>
     </ItemGroup>
 
     <ItemGroup>
-        <None Include="build\ILRepack.Lib.MSBuild.Task.nuspec"/>
         <None Include="ILRepack.Config.props"/>
         <None Include="ILRepack.Lib.MSBuild.Task.snk"/>
-        <None Include="ILRepack.Lib.MSBuild.Task.targets" CopyToOutputDirectory="PreserveNewest"/>
-        <None Include="ILRepack.Lib.MSBuild.Task.multitarget.targets" CopyToOutputDirectory="PreserveNewest"/>
+        <None Include="..\README.md" Pack="true" PackagePath="\" Visible="false"/>
+        <None Include="$(TargetPath)" Pack="true" PackagePath="build" Visible="false"/>
+        <None Include="ILRepack.Lib.MSBuild.Task.targets" Pack="true" PackagePath="build"/>
+        <None Include="ILRepack.Lib.MSBuild.Task.multitarget.targets" Pack="true" PackagePath="buildMultiTargeting\ILRepack.Lib.MSBuild.Task.targets"/>
     </ItemGroup>
 
     <Target Name="Repack" AfterTargets="Build">
@@ -35,30 +56,6 @@
         <Exec Command="&quot;$(ILRepack)&quot; $(RepackKeyFileOption)/out:ILRepack.Lib.MSBuild.Task.dll ILRepack.Lib.MSBuild.Task.dll ILRepack.dll"
               WorkingDirectory="$(OutDir)"
               ConsoleToMSBuild="True"/>
-    </Target>
-
-    <Target Name="PrepareNupkgInfo">
-        <PropertyGroup>
-            <NuspecPath>$(MSBuildThisFileDirectory)build\ILRepack.Lib.MSBuild.Task.nuspec</NuspecPath>
-            <NupkgPath>$(OutDir)ILRepack.Lib.MSBuild.Task.$(Version).nupkg</NupkgPath>
-        </PropertyGroup>
-    </Target>
-
-    <Target Name="CreateNupkg"
-            Condition="$(Configuration) == 'Release'"
-            AfterTargets="Build"
-            DependsOnTargets="Repack;PrepareNupkgInfo"
-            Inputs="$(NuspecPath);$(TargetPath);$(MSBuildThisFileFullPath)"
-            Outputs="$(NupkgPath)">
-        <PackTask
-                PackItem="$(NuspecPath)"
-                NuspecFile="$(NuspecPath)"
-                NuspecProperties="version=$(Version)"
-                NuspecBasePath="$(OutDir)"
-                NuspecOutputPath="$(NuspecOutputPath)"
-                PackageOutputPath="$(OutDir)"
-                RestoreOutputPath="$(RestoreOutputPath)"
-                SymbolPackageFormat="snupkg"/>
     </Target>
 
 </Project>

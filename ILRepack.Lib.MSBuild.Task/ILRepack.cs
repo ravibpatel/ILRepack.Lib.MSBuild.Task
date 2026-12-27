@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using ILRepacking;
 using Microsoft.Build.Framework;
 
@@ -63,6 +64,7 @@ namespace ILRepack.Lib.MSBuild.Task
 
         /// <summary>
         ///     Take assembly attributes from the given assembly file.
+        ///     Can't be used together with CopyAttributes; setting both makes the merge fail.
         /// </summary>
         public virtual string AttributeFile
         {
@@ -82,6 +84,7 @@ namespace ILRepack.Lib.MSBuild.Task
 
         /// <summary>
         ///     Allows multiple attributes (if type allows).
+        ///     Only works when CopyAttributes is true; otherwise, the merge fails.
         /// </summary>
         public virtual bool AllowMultiple { get; set; }
 
@@ -108,12 +111,12 @@ namespace ILRepack.Lib.MSBuild.Task
         }
 
         /// <summary>
-        ///     Target platform (v1, v1.1, v2, v4 supported).
+        ///     Target platform (v2 and v4 supported).
         /// </summary>
         public virtual string TargetPlatformVersion { get; set; }
 
         /// <summary>
-        ///     Path of Directory where the target platform is located.
+        ///     Path of the directory where the target platform is located.
         /// </summary>
         public virtual string TargetPlatformDirectory { get; set; }
 
@@ -128,7 +131,7 @@ namespace ILRepack.Lib.MSBuild.Task
         public virtual ITaskItem[] LibraryPath { get; set; } = Array.Empty<ITaskItem>();
 
         /// <summary>
-        ///     Set all types but the ones from the first assembly 'internal'.
+        ///     Makes all types internal, except those in the first input assembly and the types its public API uses.
         /// </summary>
         public virtual bool Internalize { get; set; }
 
@@ -143,8 +146,8 @@ namespace ILRepack.Lib.MSBuild.Task
         public virtual bool ExcludeInternalizeSerializable { get; set; }
 
         /// <summary>
-        ///     If Internalize is set to true, any which match these regular expressions will not be internalized.
-        ///     If Internalize is false, then this property is ignored.
+        ///     Assembly names, or regular expressions that match full type names, to keep from being internalized.
+        ///     Ignored if Internalize is false.
         /// </summary>
         public virtual ITaskItem[] InternalizeExclude { get; set; }
 
@@ -180,8 +183,8 @@ namespace ILRepack.Lib.MSBuild.Task
         public virtual bool AllowDuplicateResources { get; set; }
 
         /// <summary>
-        ///     Allows the specified namespaces from being duplicated into input assemblies.
-        ///     Multiple namespaces are delimited by ",".
+        ///     Namespaces whose types may exist in more than one input assembly, including sub-namespaces.
+        ///     Separate them with commas, without spaces.
         /// </summary>
         public virtual string AllowedDuplicateNamespaces { get; set; }
 
@@ -191,17 +194,18 @@ namespace ILRepack.Lib.MSBuild.Task
         public virtual bool ZeroPeKind { get; set; }
 
         /// <summary>
-        ///     Use as many CPUs as possible to merge the assemblies.
+        ///     Has no effect, because ILRepack does not use it.
         /// </summary>
         public virtual bool Parallel { get; set; } = true;
 
         /// <summary>
-        ///     Pause execution once completed (good for debugging).
+        ///     Has no effect in this task. Only ILRepack's command line tool pauses.
         /// </summary>
         public virtual bool PauseBeforeExit { get; set; }
 
         /// <summary>
-        ///     Additional debug information during the merge that will be outputted to LogFile.
+        ///     Logs more details about the merge to the console, and to LogFile if set.
+        ///     If MSBuild builds several projects at once, the console may show only part of it.
         /// </summary>
         public virtual bool Verbose { get; set; }
 
@@ -211,12 +215,13 @@ namespace ILRepack.Lib.MSBuild.Task
         public virtual bool NoRepackRes { get; set; }
 
         /// <summary>
-        ///     Allows (and resolves) file wildcards (e.g., `*.dll`) in input assemblies.
+        ///     Has no effect. List the input assemblies in an ItemGroup instead, where MSBuild resolves wildcards (e.g., `*.dll`).
         /// </summary>
         public virtual bool Wildcards { get; set; }
 
         /// <summary>
-        ///     Name of an attribute (optional). Members in input assemblies marked with this attribute will be dropped during merging.
+        ///     Attribute class names (e.g., `MyDropAttribute`), separated by semicolons without spaces.
+        ///     Members marked with any of them are dropped during merging.
         /// </summary>
         public virtual string RepackDropAttribute { get; set; }
 
@@ -234,6 +239,28 @@ namespace ILRepack.Lib.MSBuild.Task
         /// </summary>
         /// <returns>Returns true if it's successful.</returns>
         public override bool Execute()
+        {
+            if (Repack())
+            {
+                return true;
+            }
+
+            // Release the assemblies a failed merge left open, so the next build can overwrite them.
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            return false;
+        }
+
+        #endregion
+
+        #region Private methods
+
+        /// <summary>
+        ///     Merges the assemblies in its own method, so everything a failed merge used can be garbage collected.
+        /// </summary>
+        /// <returns>Returns true if it's successful.</returns>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private bool Repack()
         {
             var repackOptions = new RepackOptions
             {
@@ -309,7 +336,7 @@ namespace ILRepack.Lib.MSBuild.Task
                     Log.LogMessage(MessageImportance.High, "Added assembly '{0}'", assemblies[i]);
                 }
 
-                // List of regex to compare against FullName of types NOT to internalize
+                // Assembly names and type patterns that should not be internalized.
                 if (InternalizeExclude != null)
                 {
                     var internalizeExclude = new string[InternalizeExclude.Length];
@@ -329,7 +356,7 @@ namespace ILRepack.Lib.MSBuild.Task
                                 internalizeExclude[i]);
                         }
 
-                        // Create a temporary file with a list of assemblies that should not be internalized.
+                        // ILRepack reads these names and patterns from a file, so write them to a temporary one.
                         _excludeFileTmpPath = Path.GetTempFileName();
                         File.WriteAllLines(_excludeFileTmpPath, internalizeExclude);
                         repackOptions.ExcludeFile = _excludeFileTmpPath;
@@ -348,9 +375,11 @@ namespace ILRepack.Lib.MSBuild.Task
                     repackOptions.RepackDropAttributes.UnionWith(RepackDropAttribute.Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries));
                 }
 
-                // Path that will be used when searching for assemblies to merge.
+                // Folders ILRepack searches for the assemblies that the inputs reference.
                 var searchPath = new List<string> { "." };
                 searchPath.AddRange(LibraryPath.Select(iti => BuildPath(iti.ItemSpec)));
+                // Search the input folders too, so ILRepack can find inputs it has not read yet.
+                searchPath.AddRange(assemblies.Select(a => Path.GetDirectoryName(BuildPath(a))));
                 repackOptions.SearchDirectories = searchPath.ToArray();
 
                 // Attempt to merge assemblies.
@@ -385,12 +414,8 @@ namespace ILRepack.Lib.MSBuild.Task
             }
         }
 
-        #endregion
-
-        #region Private methods
-
         /// <summary>
-        ///     Parses the command line options for AllowedDuplicateNameSpaces.
+        ///     Splits the comma-separated AllowedDuplicateNamespaces option.
         /// </summary>
         /// <param name="value">The given options.</param>
         /// <returns>A collection of all allowed namespace duplicates.</returns>
