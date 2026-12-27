@@ -12,8 +12,9 @@ MSBuild task for [ILRepack](https://github.com/gluck/il-repack) which is an open
 
 ## Usage
 
-You need to install the NuGet package to merge all your project dependencies. If you want to customize the process, then
-you can create a file named `ILRepack.targets` in your project folder. You can create it like shown below.
+You need to install the NuGet package to merge all your project dependencies. By default, the merge only runs for build
+configurations whose name contains `Release`, so nothing is merged in `Debug` builds. If you want to customize the
+process, then you can create a file named `ILRepack.targets` in your project folder. You can create it like shown below.
 
 ### Example "ILRepack.targets"
 
@@ -45,6 +46,56 @@ you can create a file named `ILRepack.targets` in your project folder. You can c
     <!-- /ILRepack -->
 </Project>
 ```
+
+### Failed to resolve assembly
+
+ILRepack needs to read the assemblies that your inputs reference, even the ones that are not merged. It searches the
+folders of the input assemblies, and the default target also searches the folders of all the project's references and
+NuGet packages. If you use a custom targets file and a reference is not copied to the output directory, add the
+following inside your target:
+
+```xml
+<ItemGroup>
+    <!-- Search the output directory first, so ILRepack reads the inputs and not other copies of them. -->
+    <LibraryPath Include="$(OutputPath)" />
+    <!-- Search the framework folders next, because other folders may hold their own copies of framework assemblies. -->
+    <LibraryPath Include="%(ReferencePathWithRefAssemblies.RelativeDir)"
+                 Condition="'%(ReferencePathWithRefAssemblies.FrameworkFile)' == 'true'
+                            or '%(ReferencePathWithRefAssemblies.FrameworkReferenceName)' != ''
+                            or '%(ReferencePathWithRefAssemblies.NuGetPackageId)' == 'NETStandard.Library'
+                            or '%(ReferencePathWithRefAssemblies.ResolvedFrom)' == 'ImplicitlyExpandDesignTimeFacades'" />
+    <LibraryPath Include="%(ReferencePathWithRefAssemblies.RelativeDir)" />
+    <!-- Search the package folders too, because packages needed only at runtime are not in the references. -->
+    <LibraryPath Include="%(RuntimeCopyLocalItems.RelativeDir)" />
+</ItemGroup>
+```
+
+and passing `LibraryPath="@(LibraryPath)"` to the `ILRepack` task.
+
+### NuGet packages are not merged into a class library
+
+The .NET SDK does not copy the assemblies of NuGet packages to the output directory of a .NET (Core) or .NET Standard
+class library, so they are not merged. The default target logs the warning `ILREPACK001` when this happens. To merge
+them, add the following to your project file:
+
+```xml
+<PropertyGroup>
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+</PropertyGroup>
+```
+
+If other projects use the library, through a NuGet package or a project reference, also add `PrivateAssets="all"` to the
+packages you merge. Otherwise, those projects get the packages too, and with them the same types twice:
+
+```xml
+<PackageReference Include="Newtonsoft.Json" Version="13.0.3" PrivateAssets="all" />
+```
+
+The default target keeps the merged types public, so those projects can still fail to compile when the same types also
+exist elsewhere, such as in the framework. To avoid this, create an `ILRepack.targets` file as shown above, with your
+library's own assembly first in `InputAssemblies` and `Internalize="true"`.
+
+If you leave the packages out on purpose, add `ILREPACK001` to `NoWarn` instead.
 
 ## Configuration
 
@@ -79,6 +130,10 @@ option only applies if you are using the default targets file provided in the Nu
 ```xml
 <KeyFile>$(ProjectDir)ILRepack.snk</KeyFile>
 ```
+
+If you don't set it and your project has `SignAssembly` set to `true`, the merged assembly is signed with your project's
+own SNK file. If your project uses delay signing, public signing or a PFX file, the merged assembly is not signed. To
+sign it, set `KeyFile` to an SNK file that holds the full key pair. A PFX file or a public key does not work here.
 
 ### Specify whether to clear the directory after merging
 

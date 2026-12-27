@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using ILRepacking;
 using Microsoft.Build.Framework;
 
@@ -235,6 +236,28 @@ namespace ILRepack.Lib.MSBuild.Task
         /// <returns>Returns true if it's successful.</returns>
         public override bool Execute()
         {
+            if (Repack())
+            {
+                return true;
+            }
+
+            // Release the assemblies a failed merge left open, so the next build can overwrite them.
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            return false;
+        }
+
+        #endregion
+
+        #region Private methods
+
+        /// <summary>
+        ///     Merges the assemblies in its own method, so everything a failed merge used can be garbage collected.
+        /// </summary>
+        /// <returns>Returns true if it's successful.</returns>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private bool Repack()
+        {
             var repackOptions = new RepackOptions
             {
                 KeyFile = _keyFile,
@@ -351,6 +374,8 @@ namespace ILRepack.Lib.MSBuild.Task
                 // Path that will be used when searching for assemblies to merge.
                 var searchPath = new List<string> { "." };
                 searchPath.AddRange(LibraryPath.Select(iti => BuildPath(iti.ItemSpec)));
+                // Search the input folders too, so ILRepack can find inputs it has not read yet.
+                searchPath.AddRange(assemblies.Select(a => Path.GetDirectoryName(BuildPath(a))));
                 repackOptions.SearchDirectories = searchPath.ToArray();
 
                 // Attempt to merge assemblies.
@@ -384,10 +409,6 @@ namespace ILRepack.Lib.MSBuild.Task
                 return false;
             }
         }
-
-        #endregion
-
-        #region Private methods
 
         /// <summary>
         ///     Parses the command line options for AllowedDuplicateNameSpaces.

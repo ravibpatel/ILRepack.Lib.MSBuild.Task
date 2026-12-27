@@ -18,7 +18,7 @@ jobs:
 
       - uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: 10.0.x
+          dotnet-version: 11.0.x
 
       - name: Restore strong name key
         id: snk
@@ -37,7 +37,7 @@ jobs:
           }
 
       - name: Build
-        run: dotnet build ILRepack.Lib.MSBuild.Task.sln --configuration Release
+        run: dotnet pack ILRepack.Lib.MSBuild.Task.sln --configuration Release
 
       - name: Verify strong name signature
         if: steps.snk.outputs.signed == 'true'
@@ -49,7 +49,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: nupkg
-          path: ILRepack.Lib.MSBuild.Task/bin/Release/net472/*.nupkg
+          path: ILRepack.Lib.MSBuild.Task/bin/Release/*.nupkg
           if-no-files-found: error
 
   publish:

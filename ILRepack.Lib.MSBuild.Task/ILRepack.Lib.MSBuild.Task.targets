@@ -8,16 +8,41 @@
     <UsingTask AssemblyFile="$(MSBuildThisFileDirectory)ILRepack.Lib.MSBuild.Task.dll" TaskName="ILRepack"/>
     <Import Project="$(ILRepackTargetsFile)" Condition="Exists('$(ILRepackTargetsFile)') and '$(IsCrossTargetingBuild)' != 'true'"/>
     <Target Name="ILRepack" AfterTargets="Build" Condition="$(Configuration.Contains('Release')) and !Exists('$(ILRepackTargetsFile)') and '$(IsCrossTargetingBuild)' != 'true'">
+        <!-- Merging removes the strong name, so sign again with the project's own key.
+             Skip delay and public signing, because their key file may hold only the public key. -->
+        <PropertyGroup Condition="'$(KeyFile)' == '' and '$(DelaySign)' != 'true' and '$(PublicSign)' != 'true'">
+            <KeyFile>$(KeyOriginatorFile)</KeyFile>
+        </PropertyGroup>
+
         <ItemGroup>
             <InputAssemblies Include="$(OutputPath)$(TargetName)$(TargetExt)"/>
             <InputAssemblies Include="$(OutputPath)*.dll" Exclude="$(OutputPath)$(TargetName)$(TargetExt)"/>
+            <!-- Lets ILRepack resolve references that are not copied to the output directory.
+                 The output directory comes first so that it wins over reference-only assemblies. -->
+            <LibraryPath Include="$(OutputPath)"/>
+            <!-- Search the framework folders next, because other folders may hold their own copies of framework assemblies. -->
+            <LibraryPath Include="%(ReferencePathWithRefAssemblies.RelativeDir)"
+                         Condition="'%(ReferencePathWithRefAssemblies.FrameworkFile)' == 'true'
+                                    or '%(ReferencePathWithRefAssemblies.FrameworkReferenceName)' != ''
+                                    or '%(ReferencePathWithRefAssemblies.NuGetPackageId)' == 'NETStandard.Library'
+                                    or '%(ReferencePathWithRefAssemblies.ResolvedFrom)' == 'ImplicitlyExpandDesignTimeFacades'"/>
+            <LibraryPath Include="%(ReferencePathWithRefAssemblies.RelativeDir)"/>
+            <!-- Search the package folders too, because packages needed only at runtime are not in the references. -->
+            <LibraryPath Include="%(RuntimeCopyLocalItems.RelativeDir)"/>
+            <NotMerged Include="@(RuntimeCopyLocalItems->'%(Filename)%(Extension)')" Condition="!Exists('$(OutputPath)%(Filename)%(Extension)')"/>
         </ItemGroup>
+
+        <!-- The SDK does not copy package assemblies for class libraries, so warn that they are missing from the merge. -->
+        <Warning Code="ILREPACK001"
+                 Condition="'$(CopyLocalLockFileAssemblies)' != 'true' and '@(NotMerged)' != ''"
+                 Text="Not merged because they are not in the output directory: @(NotMerged, ', '). Set CopyLocalLockFileAssemblies to true to merge them, or add ILREPACK001 to NoWarn to leave them out. If other projects use this library, also set PrivateAssets=&quot;all&quot; on the merged packages and internalize them, as the README describes."/>
 
         <ILRepack
                 Parallel="true"
                 DebugInfo="true"
                 AllowDuplicateResources="false"
                 InputAssemblies="@(InputAssemblies)"
+                LibraryPath="@(LibraryPath)"
                 TargetKind="SameAsPrimaryAssembly"
                 KeyFile="$(KeyFile)"
                 OutputFile="$(OutputPath)$(TargetName)$(TargetExt)"
