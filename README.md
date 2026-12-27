@@ -1,6 +1,6 @@
 # ILRepack.Lib.MSBuild.Task
 
-MSBuild task for [ILRepack](https://github.com/gluck/il-repack) which is an open-source alternative to ILMerge.
+MSBuild task for [ILRepack](https://github.com/gluck/il-repack), which is an open-source alternative to ILMerge.
 
 ## Install via NuGet [![NuGet](https://img.shields.io/nuget/v/ILRepack.Lib.MSBuild.Task.svg)](https://www.nuget.org/packages/ILRepack.Lib.MSBuild.Task/) [![NuGet](https://img.shields.io/nuget/dt/ILRepack.Lib.MSBuild.Task.svg)](https://www.nuget.org/packages/ILRepack.Lib.MSBuild.Task/)
 
@@ -13,8 +13,8 @@ MSBuild task for [ILRepack](https://github.com/gluck/il-repack) which is an open
 ## Usage
 
 You need to install the NuGet package to merge all your project dependencies. By default, the merge only runs for build
-configurations whose name contains `Release`, so nothing is merged in `Debug` builds. If you want to customize the
-process, then you can create a file named `ILRepack.targets` in your project folder. You can create it like shown below.
+configurations whose name contains `Release`, so nothing is merged in `Debug` builds. To customize the process, create a
+file named `ILRepack.targets` in your project folder, as shown below. It replaces the default target.
 
 ### Example "ILRepack.targets"
 
@@ -24,13 +24,15 @@ process, then you can create a file named `ILRepack.targets` in your project fol
     <!-- ILRepack -->
     <Target Name="ILRepacker" AfterTargets="Build" Condition="'$(Configuration)' == 'Release' and '$(IsCrossTargetingBuild)' != 'true'">
         <ItemGroup>
+            <!-- Your own assembly comes first, because its types stay public when Internalize is true -->
+            <InputAssemblies Include="$(OutputPath)\$(AssemblyName).dll" />
             <InputAssemblies Include="$(OutputPath)\ExampleAssemblyToMerge1.dll" />
             <InputAssemblies Include="$(OutputPath)\ExampleAssemblyToMerge2.dll" />
             <InputAssemblies Include="$(OutputPath)\ExampleAssemblyToMerge3.dll" />
         </ItemGroup>
     
         <ItemGroup>
-            <!-- Must be a fully qualified name -->
+            <!-- An assembly name, or a regular expression that matches full type names -->
             <DoNotInternalizeAssemblies Include="ExampleAssemblyToMerge3" />
         </ItemGroup>
     
@@ -70,7 +72,7 @@ following inside your target:
 </ItemGroup>
 ```
 
-and passing `LibraryPath="@(LibraryPath)"` to the `ILRepack` task.
+Then add `LibraryPath="@(LibraryPath)"` to the `ILRepack` task in the same target, so it searches these folders.
 
 ### NuGet packages are not merged into a class library
 
@@ -115,8 +117,8 @@ task.
 
 ### Specify your custom Targets file path
 
-If you don't want to add `ILRepack.targets` file in your project folder, then you can specify your custom targets file
-path as shown below.
+If you don't want to add an `ILRepack.targets` file to your project folder, then you can specify your custom targets
+file path as shown below.
 
 ```xml
 <ILRepackTargetsFile>$(SolutionDir)ILRepack.targets</ILRepackTargetsFile>
@@ -137,8 +139,8 @@ sign it, set `KeyFile` to an SNK file that holds the full key pair. A PFX file o
 
 ### Specify whether to clear the directory after merging
 
-If you are using the default targets file, then you may notice that it clears the Output directory after merging
-dependencies. You can turn this functionality off by setting ClearOutputDirectory to False as shown below.
+The default targets file deletes the copied dependencies from the output directory after merging. To keep them, set
+`ClearOutputDirectory` to `False` as shown below.
 
 ```xml
 <ClearOutputDirectory>False</ClearOutputDirectory>
@@ -150,33 +152,33 @@ dependencies. You can turn this functionality off by setting ClearOutputDirector
 |--------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | AllowDuplicateResources        | Allows duplicating resources in the output assembly.                                                                                                       |
 | AllowMultiple                  | Allows multiple attributes (if type allows).                                                                                                               |
-| AllowedDuplicateNamespaces     | Allows the specified namespaces from being duplicated into input assemblies. Multiple namespaces are delimited by ",".                                     |
+| AllowedDuplicateNamespaces     | Namespaces whose types may exist in more than one input assembly, including sub-namespaces. Separate them with commas, without spaces.                     |
 | AttributeFile                  | Take assembly attributes from the given assembly file.                                                                                                     |
 | CopyAttributes                 | Copy assembly attributes.                                                                                                                                  |
 | DebugInfo                      | Enable/disable symbol file generation.                                                                                                                     |
 | DelaySign                      | Set the key file, but don't sign the assembly.                                                                                                             |
 | ExcludeInternalizeSerializable | Do not internalize types marked as Serializable.                                                                                                           |
 | InputAssemblies                | List of assemblies that will be merged.                                                                                                                    |
-| Internalize                    | Set all types but the ones from the first assembly 'internal'.                                                                                             |
+| Internalize                    | Makes all types internal, except those in the first input assembly and the types its public API uses.                                                      |
 | InternalizeAssembly            | Internalize only specific assemblies (list of assembly names without path or extension).                                                                   |
-| InternalizeExclude             | If Internalize is set to true, any which match these regular expressions will not be internalized. If Internalize is false, then this property is ignored. |
+| InternalizeExclude             | Assembly names, or regular expressions that match full type names, to keep from being internalized. Ignored if Internalize is false.                       |
 | KeyContainer                   | Specifies a key container to use.                                                                                                                          |
 | KeyFile                        | Specifies a key file to sign the output assembly.                                                                                                          |
 | LibraryPath                    | List of paths to use as "include directories" when attempting to merge assemblies.                                                                         |
+| LineIndexation                 | Stores file:line debug information as type/method attributes (requires PDB).                                                                               |
 | LogFile                        | Specifies a log file to output log information.                                                                                                            |
 | MergeIlLinkerFiles             | Merge IL Linker file XML resources from Microsoft assemblies (optional). Same-named XML resources ('ILLink.*.xml') will be combined during merging.        |
 | NoRepackRes                    | Does not add the embedded resource 'ILRepack.List' with all merged assembly names.                                                                         |
 | OutputFile                     | Output name for the merged assembly.                                                                                                                       |
-| LineIndexation                 | Stores file:line debug information as type/method attributes (requires PDB).                                                                               |
 | Parallel                       | Use as many CPUs as possible to merge the assemblies.                                                                                                      |
 | PauseBeforeExit                | Pause execution once completed (good for debugging).                                                                                                       |
 | RenameInternalized             | Rename all internalized types (to be used when Internalize is enabled).                                                                                    |
 | RepackDropAttribute            | Name of an attribute (optional). Members in input assemblies marked with this attribute will be dropped during merging.                                    |
 | TargetKind                     | Target assembly kind (Exe\|Dll\|WinExe\|SameAsPrimaryAssembly)                                                                                             |
-| TargetPlatformDirectory        | Path of Directory where the target platform is located.                                                                                                    |
+| TargetPlatformDirectory        | Path of the directory where the target platform is located.                                                                                                |
 | TargetPlatformVersion          | Target platform (v1, v1.1, v2, v4 supported).                                                                                                              |
 | Union                          | Merges types with identical names into one.                                                                                                                |
-| Verbose                        | Additional debug information during the merge that will be outputted to LogFile.                                                                           |
+| Verbose                        | Logs more details about the merge to the console, and to LogFile if it is set.                                                                             |
 | Wildcards                      | Allows (and resolves) file wildcards (e.g., `*.dll`) in input assemblies.                                                                                  |
 | XmlDocumentation               | Merge assembly XML documentation.                                                                                                                          |
 | ZeroPeKind                     | Allows assemblies with Zero PeKind (but obviously only IL will get merged).                                                                                |
